@@ -1,18 +1,15 @@
 # ============================================================
-# Codemagic CI/CD —— 云端自动构建 Flutter iOS App
+# Codemagic CI/CD —— 云端自动构建 Flutter iOS [未签名 IPA]
 # 仓库: https://github.com/alxendentaus/HelloWord
 # 文档: https://docs.codemagic.io/yaml-quick-start/building-a-flutter-app/
 #
-# 重要说明:
-#   Codemagic 云端【签名】需要 Apple Developer Program 会员(付费,¥688/年)。
-#   没有付费账号时,下面的配置仍能【编译】出 .app / 未签名 ipa,
-#   用于验证整个 CI 流程是否跑通。等有了开发者账号,按 README 里的
-#   “启用正式签名”步骤取消注释即可产出可安装的 .ipa。
+# 用途:产出【未签名 IPA】,下载后用 SideStore + 免费 Apple ID
+#       在 iPhone 上签名安装,每 7 天手机上自己刷新续签,无需付费账号。
 # ============================================================
 
 workflows:
-  ios-build:
-    name: Hello World iOS Build
+  ios-unsigned-ipa:
+    name: Hello World - Unsigned IPA (for SideStore)
     # macOS 构建机(iOS 编译必需)。免费额度每月 500 分钟。
     instance_type: mac_mini_m2
     max_build_duration: 60
@@ -21,11 +18,9 @@ workflows:
       flutter: stable
       xcode: latest
       vars:
-        # 你的 App 版本号
-        BUNDLE_ID: com.example.helloWorld
         APP_NAME: HelloWorld
 
-    # 触发:推送代码到 main 分支自动构建
+    # 触发:推送到 main 分支自动构建
     triggering:
       events:
         - push
@@ -39,37 +34,30 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
 
-      # 2. (可选)正式签名 —— 需要付费 Apple Developer Program 账号
-      #    启用方法见 README。没有账号时保持注释状态。
-      # - name: Set up signing
-      #   script: |
-      #     keychain initialize
-      #     fetch-signing-files "$BUNDLE_ID" --type IOS_APP_DEV --create
-      #     keychain add-certificates
-      #     xcode-project use-profiles
-
-      # 3. 构建 iOS(无签名模式,验证编译)
-      - name: Build iOS (unsigned)
+      # 2. 编译 iOS App(不签名)
+      - name: Build iOS without codesign
         script: |
           flutter build ios --release --no-codesign \
             --build-name=1.0.0 \
             --build-number=$BUILD_NUMBER
 
-      # 4. (可选)打包为 IPA —— 启用签名后用这条替代上面的 build
-      # - name: Build signed IPA
-      #   script: |
-      #     flutter build ipa --release \
-      #       --export-options-plist=ios/ExportOptions.plist \
-      #       --build-name=1.0.0 --build-number=$BUILD_NUMBER
+      # 3. 把 .app 手动打包成未签名 .ipa
+      #    IPA 本质就是 zip:Payload/Runner.app
+      - name: Pack unsigned IPA
+        script: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -qry HelloWorld-unsigned.ipa Payload
+          mkdir -p build/ios/ipa
+          cp HelloWorld-unsigned.ipa build/ios/ipa/
+          echo "=== IPA 已生成 ==="
+          ls -lh build/ios/ipa/HelloWorld-unsigned.ipa
 
     artifacts:
-      # 编译产物
-      - build/ios/iphoneos/*.app
-      - build/ios/ipa/*.ipa
+      - build/ios/ipa/HelloWorld-unsigned.ipa
       - /tmp/xcodebuild_logs/*.log
 
     publishing:
-      # 构建结果邮件通知(改成你的邮箱)
       email:
         recipients:
           - your-email@example.com   # TODO: 改成你的邮箱
