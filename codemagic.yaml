@@ -1,24 +1,31 @@
-# Codemagic CI/CD 配置 —— 云端自动构建 iOS .ipa
+# ============================================================
+# Codemagic CI/CD —— 云端自动构建 Flutter iOS App
+# 仓库: https://github.com/alxendentaus/HelloWord
 # 文档: https://docs.codemagic.io/yaml-quick-start/building-a-flutter-app/
+#
+# 重要说明:
+#   Codemagic 云端【签名】需要 Apple Developer Program 会员(付费,¥688/年)。
+#   没有付费账号时,下面的配置仍能【编译】出 .app / 未签名 ipa,
+#   用于验证整个 CI 流程是否跑通。等有了开发者账号,按 README 里的
+#   “启用正式签名”步骤取消注释即可产出可安装的 .ipa。
+# ============================================================
 
 workflows:
   ios-build:
     name: Hello World iOS Build
-    # 使用 macOS 虚拟机(构建 iOS 必需)
+    # macOS 构建机(iOS 编译必需)。免费额度每月 500 分钟。
     instance_type: mac_mini_m2
     max_build_duration: 60
 
     environment:
-      # Flutter 版本
       flutter: stable
       xcode: latest
       vars:
-        # 你的 Bundle ID —— 建议改成你自己的,例如 com.yourname.helloworld
-        # 改这里的同时,也要改 ios/Runner.xcodeproj/project.pbxproj 里的值
+        # 你的 App 版本号
         BUNDLE_ID: com.example.helloWorld
         APP_NAME: HelloWorld
 
-    # 触发条件:推送代码到 main/master 分支时自动构建
+    # 触发:推送代码到 main 分支自动构建
     triggering:
       events:
         - push
@@ -26,37 +33,43 @@ workflows:
         - pattern: main
           include: true
           source: true
-        - pattern: master
-          include: true
-          source: true
 
     scripts:
-      # 1. 获取 Flutter 依赖
+      # 1. 获取依赖
       - name: Get Flutter packages
         script: flutter pub get
 
-      # 2. 自动签名(需要在 Codemagic 网页端连接 Apple 账号,见 README)
-      - name: Set up code signing
-        script: |
-          # Codemagic 自动签名会读取你在网页端配置的证书和描述文件
-          # 若尚未配置,可先注释掉下面这段,用 unsigned 构建做验证
-          echo "Setting up code signing for $BUNDLE_ID"
+      # 2. (可选)正式签名 —— 需要付费 Apple Developer Program 账号
+      #    启用方法见 README。没有账号时保持注释状态。
+      # - name: Set up signing
+      #   script: |
+      #     keychain initialize
+      #     fetch-signing-files "$BUNDLE_ID" --type IOS_APP_DEV --create
+      #     keychain add-certificates
+      #     xcode-project use-profiles
 
-      # 3. 构建 iOS IPA
-      - name: Build iOS IPA
+      # 3. 构建 iOS(无签名模式,验证编译)
+      - name: Build iOS (unsigned)
         script: |
-          flutter build ipa --release \
-            --export-options-plist=ios/ExportOptions.plist \
+          flutter build ios --release --no-codesign \
             --build-name=1.0.0 \
             --build-number=$BUILD_NUMBER
 
-    # 构建产物:IPA 文件
+      # 4. (可选)打包为 IPA —— 启用签名后用这条替代上面的 build
+      # - name: Build signed IPA
+      #   script: |
+      #     flutter build ipa --release \
+      #       --export-options-plist=ios/ExportOptions.plist \
+      #       --build-name=1.0.0 --build-number=$BUILD_NUMBER
+
     artifacts:
+      # 编译产物
+      - build/ios/iphoneos/*.app
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
 
-    # 构建完成后把 IPA 发到哪里
     publishing:
+      # 构建结果邮件通知(改成你的邮箱)
       email:
         recipients:
           - your-email@example.com   # TODO: 改成你的邮箱
