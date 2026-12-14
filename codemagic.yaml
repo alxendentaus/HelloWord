@@ -1,0 +1,65 @@
+# Codemagic CI/CD 配置 —— 云端自动构建 iOS .ipa
+# 文档: https://docs.codemagic.io/yaml-quick-start/building-a-flutter-app/
+
+workflows:
+  ios-build:
+    name: Hello World iOS Build
+    # 使用 macOS 虚拟机(构建 iOS 必需)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    environment:
+      # Flutter 版本
+      flutter: stable
+      xcode: latest
+      vars:
+        # 你的 Bundle ID —— 建议改成你自己的,例如 com.yourname.helloworld
+        # 改这里的同时,也要改 ios/Runner.xcodeproj/project.pbxproj 里的值
+        BUNDLE_ID: com.example.helloWorld
+        APP_NAME: HelloWorld
+
+    # 触发条件:推送代码到 main/master 分支时自动构建
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+        - pattern: master
+          include: true
+          source: true
+
+    scripts:
+      # 1. 获取 Flutter 依赖
+      - name: Get Flutter packages
+        script: flutter pub get
+
+      # 2. 自动签名(需要在 Codemagic 网页端连接 Apple 账号,见 README)
+      - name: Set up code signing
+        script: |
+          # Codemagic 自动签名会读取你在网页端配置的证书和描述文件
+          # 若尚未配置,可先注释掉下面这段,用 unsigned 构建做验证
+          echo "Setting up code signing for $BUNDLE_ID"
+
+      # 3. 构建 iOS IPA
+      - name: Build iOS IPA
+        script: |
+          flutter build ipa --release \
+            --export-options-plist=ios/ExportOptions.plist \
+            --build-name=1.0.0 \
+            --build-number=$BUILD_NUMBER
+
+    # 构建产物:IPA 文件
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    # 构建完成后把 IPA 发到哪里
+    publishing:
+      email:
+        recipients:
+          - your-email@example.com   # TODO: 改成你的邮箱
+        notify:
+          success: true
+          failure: true
